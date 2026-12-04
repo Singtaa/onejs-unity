@@ -106,6 +106,11 @@ export const staticUtilities = {
     "grow-0": { "flex-grow": "0" },
     "shrink": { "flex-shrink": "1" },
     "shrink-0": { "flex-shrink": "0" },
+    // Tailwind 3's older spellings of grow and shrink, which it still emits.
+    "flex-grow": { "flex-grow": "1" },
+    "flex-grow-0": { "flex-grow": "0" },
+    "flex-shrink": { "flex-shrink": "1" },
+    "flex-shrink-0": { "flex-shrink": "0" },
 
     // Justify content
     "justify-start": { "justify-content": "flex-start" },

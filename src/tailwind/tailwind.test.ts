@@ -863,6 +863,18 @@ describe("web parity", () => {
         expect(uss).toContain("flex-basis: 0")
     })
 
+    it("knows Tailwind 3's flex-grow and flex-shrink spellings", () => {
+        // Tailwind 3 emits these beside grow and shrink, and agents write them.
+        // They emitted nothing: a 3 Dec cold agent's `flex-grow` wrapper kept
+        // the height of its children, all absolute, so its full-screen menu
+        // drew zero pixels tall with no warning.
+        const uss = generateUSS(new Set(["flex-grow", "flex-grow-0", "flex-shrink", "flex-shrink-0"]))
+        expect(uss).toContain(".flex-grow {\n    flex-grow: 1;\n}")
+        expect(uss).toContain(".flex-grow-0 {\n    flex-grow: 0;\n}")
+        expect(uss).toContain(".flex-shrink {\n    flex-shrink: 1;\n}")
+        expect(uss).toContain(".flex-shrink-0 {\n    flex-shrink: 0;\n}")
+    })
+
     it("leaves flex-auto, flex-initial and flex-none basis-free", () => {
         // These three are `1 1 auto`, `0 1 auto` and `0 0 auto`: auto already.
         for (const cls of ["flex-auto", "flex-initial", "flex-none"]) {
