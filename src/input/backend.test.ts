@@ -125,6 +125,8 @@ describe("keyNameFromDomCode", () => {
         expect(keyNameFromDomCode("ArrowLeft")).toBe("LeftArrow")
         expect(keyNameFromDomCode("ArrowUp")).toBe("UpArrow")
         expect(keyNameFromDomCode("ShiftLeft")).toBe("LeftShift")
+        expect(keyNameFromDomCode("BracketLeft")).toBe("LeftBracket")
+        expect(keyNameFromDomCode("BracketRight")).toBe("RightBracket")
         expect(keyNameFromDomCode("ControlRight")).toBe("RightCtrl")
         expect(keyNameFromDomCode("MetaLeft")).toBe("LeftMeta")
     })

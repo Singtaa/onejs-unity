@@ -304,6 +304,8 @@ const DOM_CODE_SPECIALS: Record<string, string> = {
     OSRight: "RightMeta",
     Equal: "Equals",
     Quote: "Quote",
+    BracketLeft: "LeftBracket",
+    BracketRight: "RightBracket",
     NumpadAdd: "NumpadPlus",
     NumpadSubtract: "NumpadMinus",
     NumpadDecimal: "NumpadPeriod",
