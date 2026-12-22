@@ -167,3 +167,52 @@ describe("resolveAssetPath with and without a host-set base", () => {
         expect(getAssetPath("glow.png")).toBe(path.join(workingDir, "assets", "glow.png"))
     })
 })
+
+describe("a picture's own copy of its pixels", () => {
+    // As a OneJS before `readable` answers a call its method does not take.
+    const older = (url: string, ...rest: unknown[]) => {
+        if (rest.length > 0) throw new Error("[QuickJS] Method not found: OneJS.Network.LoadTextureFromUrl")
+        return Promise.resolve({ url })
+    }
+
+    function host(loadTexture: (...args: any[]) => unknown) {
+        const cs = (globalThis as any).CS
+        cs.UnityEngine.Application = { isEditor: false, dataPath: "", streamingAssetsPath: "https://cart.test/s" }
+        cs.UnityEngine.FilterMode = { Bilinear: 1 }
+        cs.UnityEngine.TextureWrapMode = { Clamp: 1 }
+        cs.OneJS = { Network: { LoadTextureFromUrl: vi.fn(loadTexture) } }
+        return cs.OneJS.Network.LoadTextureFromUrl
+    }
+
+    it("is asked away from a URL with readable false, and left as it was otherwise", async () => {
+        const fetched = host(async (url: string) => ({ url }))
+        const { loadImageAsync, loadImageFromUrl } = await load()
+        await loadImageAsync("https://cart.test/a.png", { readable: false })
+        await loadImageFromUrl("https://cart.test/b.png", { readable: false })
+        await loadImageAsync("https://cart.test/c.png")
+        await loadImageFromUrl("https://cart.test/d.png", { readable: true })
+        expect(fetched.mock.calls).toEqual([["https://cart.test/a.png", false], ["https://cart.test/b.png", false], ["https://cart.test/c.png"], ["https://cart.test/d.png"]])
+    })
+
+    it("stays on a OneJS that cannot leave it out, and any other failure is said", async () => {
+        host(older)
+        const { loadImageFromUrl } = await load()
+        expect(await loadImageFromUrl("https://cart.test/a.png", { readable: false })).toEqual({ url: "https://cart.test/a.png" })
+        host(() => { throw new Error("no network") })
+        await expect(loadImageFromUrl("https://cart.test/a.png", { readable: false })).rejects.toThrow("no network")
+    })
+
+    it("is left out of a file's texture too", async () => {
+        write("assets/a.png")
+        const loaded: unknown[][] = []
+        const cs = (globalThis as any).CS
+        cs.System.IO.File.ReadAllBytes = () => "bytes"
+        cs.UnityEngine.FilterMode = { Bilinear: 1 }
+        cs.UnityEngine.TextureWrapMode = { Clamp: 1 }
+        cs.UnityEngine.Texture2D = class { LoadImage(...args: unknown[]) { loaded.push(args) } }
+        const { loadImage } = await load()
+        loadImage("a.png", { readable: false })
+        loadImage("a.png")
+        expect(loaded).toEqual([["bytes", true], ["bytes"]])
+    })
+})
