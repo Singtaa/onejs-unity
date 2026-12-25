@@ -1,53 +1,32 @@
 #!/usr/bin/env node
 /**
- * Builds a OneJS app from its esbuild.config.mjs.
+ * Builds a OneJS app from its esbuild.config.mjs, or checks it without Unity.
  *
  *   onejs-unity build            one build
  *   onejs-unity watch            rebuild on every save
  *   onejs-unity build <config>   a config somewhere else; the build runs from its folder
+ *   onejs-unity check            mount the app outside Unity and report on it (src/check/)
  *
  * The config's default export is esbuild options, normally oneJSConfig(...).
  * esbuild comes from the app, never from this package, so the app's own
  * esbuild version decides how its code is bundled.
  */
 
-import path from "node:path"
-import { createRequire } from "node:module"
-import { pathToFileURL } from "node:url"
+import { loadApp, UsageError } from "./app-build.mjs"
 
-const USAGE = "usage: onejs-unity build [config] | onejs-unity watch [config]"
+const USAGE = "usage: onejs-unity build [config] | onejs-unity watch [config] | onejs-unity check [config]"
 
 async function main() {
-    const [command, configArg = "esbuild.config.mjs"] = process.argv.slice(2)
+    const [command, ...rest] = process.argv.slice(2)
+    if (command === "check") {
+        const { runCheck } = await import("./check/index.mjs")
+        process.exitCode = await runCheck(rest)
+        return
+    }
+    const [configArg] = rest
     if (command !== "build" && command !== "watch") return fail(USAGE)
 
-    const configPath = path.resolve(configArg)
-    const root = path.dirname(configPath)
-    // The config, its plugins and oneJSConfig's defaults all read paths
-    // relative to the app, so the build runs from the app's folder.
-    process.chdir(root)
-
-    let config
-    try {
-        config = (await import(pathToFileURL(configPath).href)).default
-    } catch (e) {
-        if (e?.code === "ERR_MODULE_NOT_FOUND" && e.message.includes(configPath)) {
-            return fail(`[onejs-unity] No ${path.basename(configPath)} in ${root}.`)
-        }
-        throw e
-    }
-    if (!config || typeof config !== "object") {
-        return fail(`[onejs-unity] ${path.basename(configPath)} has no default export. End it with:\n` +
-            `  export default oneJSConfig({ entry: "index.tsx" })`)
-    }
-
-    let esbuild
-    try {
-        const require = createRequire(path.join(root, "package.json"))
-        esbuild = await import(pathToFileURL(require.resolve("esbuild")).href)
-    } catch {
-        return fail(`[onejs-unity] esbuild is not installed in ${root}. Run: npm install --save-dev esbuild`)
-    }
+    const { config, esbuild } = await loadApp(configArg)
 
     if (command === "watch") {
         keepWritingWithoutAReader()
@@ -112,4 +91,9 @@ function fail(message) {
     process.exit(1)
 }
 
-await main()
+try {
+    await main()
+} catch (e) {
+    if (!(e instanceof UsageError)) throw e
+    fail(e.message)
+}

@@ -135,6 +135,58 @@ Options:
 - `tailwind`: options for `tailwindPlugin` (`content`, `safelist`, `preflight`).
 - Any other esbuild option passes straight through. `alias`, `define` and `loader` are merged with OneJS's, so adding an alias keeps React deduplicated.
 
+### Checking without Unity
+
+```bash
+npx onejs-unity check                        # the app in this folder
+npx onejs-unity check --script play.mjs      # and drive it
+npx onejs-unity check ../app.js.txt          # a bundle that is already built
+npx onejs-unity check --size 1280x720 --json
+```
+
+`onejs-unity check` builds the app in memory with its own config, mounts it in Node against stand-ins for Unity, runs frames until nothing changes, and prints a short report: what the app logged as errors and warnings, controls with no size or outside the screen, the C# it used that the check does not know, and the screen as an outline with every text and control. It starts no editor and does not write the bundle. The config's own plugins still run, so the typings they generate (`.sl.d.ts`, `.uss.d.ts`) can be written.
+
+A config that exports nothing and calls esbuild itself runs that build when it is loaded. Build such an app, then check its bundle.
+
+A script drives the app. Every action is awaited:
+
+```javascript
+// play.mjs
+export default async (app) => {
+    await app.click("New game")
+    app.expect(app.find("Level 1"), "a new game starts at level 1")
+    await app.key("Escape")
+    await app.move("down")
+    await app.submit()
+    app.expect(app.focused()?.text === "Resume", "Resume has the focus")
+    await app.reload()
+    app.expect(app.find("Continue"), "the save survives a restart")
+}
+```
+
+- `click(x)`: a press and release in the middle of an element. `x` is a visible text, something `find` gave, or a function that gets `{ type, text, name, classes, rect, focusable, focused, enabled, value }`.
+- `key("Enter")`: keydown, the navigation event that key makes, keyup. Names are the browser's or Unity's.
+- `move("right")`, `submit()`: a gamepad's stick and its south button. As in OneJS, `submit()` raises `navigationsubmit` and no `click`.
+- `change("Name", "Ada")`: gives a field a value, by its label, its placeholder or its `name`.
+- `frames(n)`, `wait(ms)`: move the app's clock on. Nothing really waits.
+- `reload()`: starts the app again with the same `localStorage`.
+- `find(x)`, `texts()`, `focusables()`, `focused()`, `errors`: what is there now.
+- `expect(condition, "words")`: a false one is reported and fails the run.
+
+The app's own C# goes in the same file: `export const cs = { GameManager: { Score: 3 } }` adds to `CS`, and `export const globals = { enemyPrefab: {} }` stands in for the JSRunner's Globals.
+
+Exit codes: 0 when the app is fine, 1 for an app error, a failed expectation or a failed build, 3 when the app put nothing on the screen. Layout findings, warnings and unknown C# are printed and do not fail the run, so read the report.
+
+**What it cannot tell:**
+
+- **Looks.** Colors, pictures, rounded corners, transitions, shaders and particles are not judged.
+- **Unity's real layout and text.** Boxes come from Yoga, the engine UI Toolkit uses, with inline styles and the bundle's USS: type, class, name, descendant and child selectors, `:root` variables, and the common states. The default theme's sizes are approximate, and rotation is not applied. What was read and not applied is listed. Whether a text fits is reported only when its font is a file the app names; any other text is measured with Arial's widths and never reported as too wide.
+- **Real input.** Arrow keys follow UI Toolkit's rule for the nearest control, not its code. There is no gamepad, no touch and no network. Arrow keys do not change a slider, and TreeView makes no rows.
+- **Your C#, and your OneJS version.** A member with no stand-in answers with a harmless value and is listed as `not known here`: nothing that depends on it was checked. The stand-ins answer as the newest OneJS does.
+- **An endless loop in a handler or a timer.** It hangs the command; one while the app starts is stopped after 10 seconds.
+
+A next step would be reading Unity's own font for text without a font file, so its fit can be reported too.
+
 ### Runtime globals
 
 ```json
