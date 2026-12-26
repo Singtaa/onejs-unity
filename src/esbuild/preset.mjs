@@ -15,6 +15,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { createRequire } from "node:module"
 import { importTransformPlugin } from "./import-transform.mjs"
+import { plainSheetsPlugin } from "./sheets.mjs"
 import { slPlugin } from "./sl.mjs"
 import { tailwindPlugin } from "./tailwind.mjs"
 import { themesPlugin } from "./themes.mjs"
@@ -41,7 +42,9 @@ import { ussModulesPlugin } from "./uss-modules.mjs"
  *
  * `process.env.NODE_ENV` picks React's build: production when the build runs
  * with `NODE_ENV=production`, which is how OneJS builds a player, and
- * development otherwise, which keeps React's warnings in the editor.
+ * development otherwise, which keeps React's warnings in the editor. A
+ * production bundle is minified too, unless the options say `minify: false`;
+ * its source map still names your files and lines.
  *
  * @param {OneJSConfigOptions & import("esbuild").BuildOptions} [options]
  * @returns {import("esbuild").BuildOptions}
@@ -75,6 +78,7 @@ export function oneJSConfig(options = {}) {
         // Packages like onejs-react ship TypeScript source.
         resolveExtensions: [".tsx", ".ts", ".jsx", ".js", ".json"],
         sourcemap: true,
+        minify: process.env.NODE_ENV === "production",
         // unityOutputs writes the files, each only when it changed.
         write: false,
         // A plain .uss import is its text, for compileStyleSheet(), which embeds
@@ -89,6 +93,7 @@ export function oneJSConfig(options = {}) {
             tailwindPlugin({ content: ["./**/*.{tsx,ts,jsx,js}"], ...tailwind }),
             themesPlugin(),
             ussModulesPlugin({ generateTypes: true }),
+            plainSheetsPlugin(),
             // Named here because the plugin writes no manifest by default for
             // a build that leaves writing to someone else, as this one does.
             slPlugin({ generateTypes: true, manifest: path.resolve(root, path.dirname(outfile), "app.sl.json") }),

@@ -11,6 +11,7 @@
  */
 
 import { generateFromFiles } from "../tailwind/generator.mjs"
+import { listEmbeddedSheet } from "./sheets.mjs"
 
 /**
  * Create the Tailwind esbuild plugin
@@ -55,6 +56,8 @@ export function tailwindPlugin(options = {}) {
                         safelist,
                         files,
                     })
+
+                    listEmbeddedSheet(ussContent)
 
                     // Escape USS for JavaScript string embedding
                     const escapedUss = ussContent

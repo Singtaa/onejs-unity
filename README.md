@@ -125,7 +125,9 @@ export default oneJSConfig({ entry: "index.tsx" })
 
 `oneJSConfig` returns esbuild options: the bundle JSRunner reads (`../app.js.txt`, an IIFE whose exports land on `__exports`), React and `oj` pinned to the app's own copies, `.uss` files as text, the source map named `app.js.map.txt`, and every plugin below. `onejs-unity build` runs the config's default export with the app's own esbuild, and `onejs-unity watch` rebuilds on every save. The watch prints esbuild's errors and warnings itself, through Node, and keeps running when whatever read its output has gone, as the Unity editor's end of the pipe goes in a domain reload; it prints what the config's `logLevel` would, at most warnings and errors. A file is written only when its bytes changed, so a rebuild that changes nothing gives Unity nothing to import again.
 
-`process.env.NODE_ENV` picks React's build. It is `"development"` unless the build runs with `NODE_ENV=production`, which is how OneJS 3.9.5 and newer builds a player, so players get React's production build and the editor keeps its warnings.
+`process.env.NODE_ENV` picks React's build. It is `"development"` unless the build runs with `NODE_ENV=production`, which is how OneJS 3.9.5 and newer builds a player, so players get React's production build and the editor keeps its warnings. That build is also minified; `minify: false` in the options keeps it readable.
+
+When `ONEJS_STYLES_MANIFEST` names a file, the build appends one JSON line, `{"uss": "..."}`, for each style sheet it puts in the bundle: Tailwind's, each CSS module's and each plain `.uss` import. OneJS 3.9.25 and newer sets it for a player build with **Precompile Styles** on, and compiles those sheets into the player.
 
 Options:
 

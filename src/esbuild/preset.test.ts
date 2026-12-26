@@ -116,9 +116,26 @@ describe("onejs-unity build", () => {
         const prod = cli(root, ["build"], { NODE_ENV: "production" })
         expect(prod.status, prod.stdout + prod.stderr).toBe(0)
         const prodCode = fs.readFileSync(bundle, "utf8")
+        // A production bundle is minified, so no comment names React's files: the map does.
         expect(prodCode).not.toContain("react.development.js")
-        expect(prodCode).toContain("react.production.js")
+        const { sources } = JSON.parse(fs.readFileSync(bundle.replace(/app\.js\.txt$/, "app.js.map.txt"), "utf8"))
+        const react = sources.map((file: string) => path.basename(file)).filter((file: string) => file.startsWith("react."))
+        expect(react).toEqual(["react.production.js"])
         expect(prodCode.length).toBeLessThan(devCode.length)
+    })
+
+    it("minifies a production bundle, unless the config says not to", () => {
+        const app = "export function add(first, second) {\n    return first + second\n}\n"
+        const { root, bundle } = makeApp({ "index.tsx": app, "esbuild.config.mjs": CONFIG })
+        const build = (env: Record<string, string>) => {
+            const res = cli(root, ["build"], env)
+            expect(res.status, res.stdout + res.stderr).toBe(0)
+            return fs.readFileSync(bundle, "utf8")
+        }
+        expect(build({})).toContain("first + second")
+        expect(build({ NODE_ENV: "production" })).not.toContain("first")
+        fs.writeFileSync(path.join(root, "esbuild.config.mjs"), CONFIG.replace("{ entry", "{ minify: false, entry"))
+        expect(build({ NODE_ENV: "production" })).toContain("first + second")
     })
 
     it("writes the source map as app.js.map.txt, the name Unity imports as a TextAsset", () => {
@@ -215,4 +232,39 @@ describe("onejs-unity build", () => {
             await closed
         }
     }, 30000)
+})
+
+describe("the style sheets a player build asks for", () => {
+    // Every way a text can change between its file and the app: line endings,
+    // a byte order mark, and what a template literal escapes.
+    const PLAIN = "\uFEFF.plain {\r\n    color: red;\r\n}\r\n"
+    const MODULE = ".card {\r\n    background-image: resource(\"a\\b\");\r\n    /* `${x}` */\r\n}\r\n"
+    const APP = `import plain from "./plain.uss"
+import styles from "./card.module.uss"
+import "onejs:tailwind"
+compileStyleSheet(plain, "plain")
+export const names = [styles.card, "p-4 w-1/2 hover:bg-red-500"]
+`
+
+    function build(env: (root: string) => Record<string, string>) {
+        const { root, bundle } = makeApp({ "index.tsx": APP, "plain.uss": PLAIN, "card.module.uss": MODULE, "esbuild.config.mjs": CONFIG })
+        const res = cli(root, ["build"], env(root))
+        expect(res.status, res.stdout + res.stderr).toBe(0)
+        const compiled: string[] = []
+        new Function("compileStyleSheet", fs.readFileSync(bundle, "utf8"))((uss: string) => { compiled.push(uss); return true })
+        return { root, compiled }
+    }
+
+    it("are listed with exactly the text the app hands to compileStyleSheet", () => {
+        const { root, compiled } = build((root) => ({ NODE_ENV: "production", ONEJS_STYLES_MANIFEST: path.join(root, "styles.jsonl") }))
+        const listed = fs.readFileSync(path.join(root, "styles.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).uss)
+        expect(compiled).toHaveLength(3)
+        expect([...listed].sort()).toEqual([...compiled].sort())
+    })
+
+    it("are not listed by any other build", () => {
+        const { root, compiled } = build(() => ({ ONEJS_STYLES_MANIFEST: "" }))
+        expect(compiled).toHaveLength(3)
+        expect(fs.readdirSync(root).filter((name) => name.endsWith(".jsonl"))).toEqual([])
+    })
 })

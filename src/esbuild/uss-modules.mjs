@@ -1,6 +1,7 @@
 import { getFs } from "../fs-provider.mjs"
 import path from "path"
 import crypto from "crypto"
+import { listEmbeddedSheet } from "./sheets.mjs"
 
 /**
  * esbuild plugin for USS Modules support in OneJS
@@ -281,6 +282,8 @@ export function ussModulesPlugin(options = {}) {
                     const dtsContent = generateDts(classMap)
                     await getFs().promises.writeFile(dtsPath, dtsContent)
                 }
+
+                listEmbeddedSheet(scopedUss)
 
                 // Escape USS for JavaScript string
                 const escapedUss = scopedUss
