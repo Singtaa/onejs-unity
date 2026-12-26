@@ -69,7 +69,7 @@ If the app has its own `assets/@my-pkg/` folder, that folder is used in place of
 
 ### Asset Functions
 
-- `loadImage(path)`: Load as Texture2D
+- `loadImage(path, options?)`: Load as Texture2D. `{ readable: false }` keeps it on the GPU alone, for a picture nothing reads back; `loadImageAsync` and `loadImageFromUrl` take it too
 - `loadImageAsync(path)`: Async `loadImage`, works on all platforms
 - `loadFont(path)`: Load as FontAsset (SDF)
 - `loadFontDefinition(path)`: Load as FontDefinition (for UI Toolkit styling)

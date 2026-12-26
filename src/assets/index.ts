@@ -256,6 +256,16 @@ function resolveAssetPath(assetPath: string): string {
     }
 }
 
+/** How loadImage, loadImageAsync and loadImageFromUrl keep a picture. */
+export interface LoadImageOptions {
+    /**
+     * Whether C# may read its pixels back (`GetPixels`, `EncodeToPNG`), true unless given. A
+     * readable texture holds four bytes a pixel in memory beside the GPU's copy, so give false for
+     * a picture that is only drawn. An SVG has no pixels to keep.
+     */
+    readable?: boolean
+}
+
 /**
  * Load an image from an asset path or absolute file path.
  * Supports raster images (PNG, JPG) and SVG files.
@@ -265,9 +275,10 @@ function resolveAssetPath(assetPath: string): string {
  * - Absolute paths load directly from disk (for user save dirs, Steam cache, etc.)
  *
  * @param assetPath: Relative path (e.g., "images/logo.png") or absolute path
+ * @param options: `{ readable: false }` for a picture that is only drawn
  * @returns Texture2D or VectorImage
  */
-export function loadImage(assetPath: string): any {
+export function loadImage(assetPath: string, options: LoadImageOptions = {}): any {
     const fullPath = resolveAssetPath(assetPath)
     assertFileReadable(fullPath, assetPath, "Use loadImageAsync() instead.")
 
@@ -282,7 +293,8 @@ export function loadImage(assetPath: string): any {
 
     const bytes = File.ReadAllBytes(fullPath)
     const tex = new CS.UnityEngine.Texture2D(2, 2)
-    tex.LoadImage(bytes)
+    if (options.readable === false) tex.LoadImage(bytes, true)
+    else tex.LoadImage(bytes)
     tex.filterMode = CS.UnityEngine.FilterMode.Bilinear
     // Runtime-created textures default to wrap mode Repeat, which bleeds the
     // opposite edge into the border under bilinear sampling: a hairline of
@@ -299,12 +311,13 @@ export function loadImage(assetPath: string): any {
  * path works, it is used directly and the promise resolves immediately.
  *
  * @param assetPath: Relative path (e.g., "images/logo.png") or absolute path
+ * @param options: `{ readable: false }` for a picture that is only drawn
  * @returns Promise resolving to a Texture2D or VectorImage
  */
-export async function loadImageAsync(assetPath: string): Promise<any> {
+export async function loadImageAsync(assetPath: string, options: LoadImageOptions = {}): Promise<any> {
     const fullPath = resolveAssetPath(assetPath)
     if (!isUrlPath(fullPath)) {
-        return loadImage(assetPath)
+        return loadImage(assetPath, options)
     }
 
     if (assetPath.toLowerCase().endsWith(".svg")) {
@@ -316,7 +329,7 @@ export async function loadImageAsync(assetPath: string): Promise<any> {
         return CS.OneJS.SVGUtils.LoadFromString(svgText)
     }
 
-    const tex = await CS.OneJS.Network.LoadTextureFromUrl(fullPath)
+    const tex = await textureFromUrl(fullPath, options)
     if (!tex) {
         throw new Error(`Asset not found: ${assetPath} (resolved to ${fullPath})`)
     }
@@ -487,6 +500,7 @@ export function getAssetPath(assetPath: string): string {
  * Uses UnityWebRequestTexture under the hood for efficient downloading and decoding.
  *
  * @param url: The image URL to fetch
+ * @param options: `{ readable: false }` for a picture that is only drawn
  * @returns Promise resolving to a Texture2D, or null on failure
  *
  * @example
@@ -496,8 +510,20 @@ export function getAssetPath(assetPath: string): string {
  * // Or as backgroundImage
  * <View style={{ backgroundImage: tex, width: 128, height: 128 }} />
  */
-export async function loadImageFromUrl(url: string): Promise<any> {
-    return await CS.OneJS.Network.LoadTextureFromUrl(url)
+export async function loadImageFromUrl(url: string, options: LoadImageOptions = {}): Promise<any> {
+    return await textureFromUrl(url, options)
+}
+
+function textureFromUrl(url: string, options: LoadImageOptions): Promise<any> {
+    const Network = CS.OneJS.Network
+    if (options.readable !== false) return Network.LoadTextureFromUrl(url)
+    try {
+        return Network.LoadTextureFromUrl(url, false)
+    } catch (e) {
+        // A OneJS from before `readable` keeps every picture's pixels.
+        if (!String(e).includes("Method not found: OneJS.Network.LoadTextureFromUrl")) throw e
+        return Network.LoadTextureFromUrl(url)
+    }
 }
 
 /**
