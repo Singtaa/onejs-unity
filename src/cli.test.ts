@@ -20,18 +20,27 @@ const cli = path.join(here, "cli.mjs")
 const esbuildDir = path.dirname(createRequire(import.meta.url).resolve("esbuild/package.json"))
 
 const tmpDirs: string[] = []
-const children: ChildProcess[] = []
+const watchers: { child: ChildProcess, closed: Promise<void> }[] = []
 
-// Windows will not remove a folder a process still has open, and the watcher
-// and esbuild's service hold the app folder until they have exited.
+// Windows will not remove a folder a process still has open. esbuild's service
+// runs in the app folder and outlives the watcher for a moment, so this waits
+// for "close" and not "exit": the service shares the watcher's stderr, which
+// closes only once both are gone. A test that destroyed its end of the pipes
+// gets no such wait, which is what the retry is for. It has to be the async
+// rm: rmSync gives up at once when the folder itself is busy.
 afterEach(async () => {
-    await Promise.all(children.splice(0).map((child) => new Promise<void>((resolve) => {
-        if (child.exitCode !== null || child.signalCode !== null) return resolve()
-        child.once("exit", () => resolve())
+    await Promise.all(watchers.splice(0).map(({ child, closed }) => {
         child.kill()
-    })))
-    while (tmpDirs.length) fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+        return closed
+    }))
+    while (tmpDirs.length) await fs.promises.rm(tmpDirs.pop()!, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 })
+
+function watch(root: string) {
+    const child = spawn(process.execPath, [cli, "watch"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
+    watchers.push({ child, closed: new Promise((resolve) => child.once("close", () => resolve())) })
+    return child
+}
 
 function makeApp(): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "onejs-cli-watch-"))
@@ -54,16 +63,16 @@ const until = async (ok: () => boolean, ms: number) => {
     return ok()
 }
 
+const read = (file: string) => fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
+
 describe("onejs-unity watch", () => {
     it("keeps watching after its reader goes away, through a build error, and builds the fix", async () => {
         const root = makeApp()
-        const child = spawn(process.execPath, [cli, "watch"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
-        children.push(child)
-        let out = ""
-        child.stdout!.on("data", (d) => { out += d })
-        expect(await until(() => out.includes("Watching for changes"), 10000)).toBe(true)
+        const child = watch(root)
         const bundle = path.join(root, "out.js")
-        expect(fs.readFileSync(bundle, "utf8")).toContain("first")
+        // The bundle, not the "Watching for changes" line: that prints when
+        // watching starts, which can be before the first build has written.
+        expect(await until(() => read(bundle).includes("first"), 10000), "the first build").toBe(true)
 
         // The reader goes, as the editor's does in a domain reload.
         child.stdout!.destroy()
@@ -74,17 +83,15 @@ describe("onejs-unity watch", () => {
         expect(child.exitCode, "the watcher is still running after the error").toBeNull()
 
         fs.writeFileSync(path.join(root, "index.ts"), `console.log("fixed")\n`)
-        expect(await until(() => fs.readFileSync(bundle, "utf8").includes("fixed"), 10000), "the fix was built").toBe(true)
+        expect(await until(() => read(bundle).includes("fixed"), 10000), "the fix was built").toBe(true)
     }, 30000)
 
     it("still prints a build error, with its file and line, to a reader that is there", async () => {
         const root = makeApp()
-        const child = spawn(process.execPath, [cli, "watch"], { cwd: root, stdio: ["ignore", "pipe", "pipe"] })
-        children.push(child)
-        let out = "", err = ""
-        child.stdout!.on("data", (d) => { out += d })
+        const child = watch(root)
+        let err = ""
         child.stderr!.on("data", (d) => { err += d })
-        expect(await until(() => out.includes("Watching for changes"), 10000)).toBe(true)
+        expect(await until(() => read(path.join(root, "out.js")).includes("first"), 10000), "the first build").toBe(true)
 
         fs.writeFileSync(path.join(root, "index.ts"), `console.log("broken"\n`)
         expect(await until(() => err.includes("index.ts:"), 10000), err).toBe(true)

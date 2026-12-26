@@ -40,10 +40,11 @@ function makeApp(files: Record<string, string>): { root: string, bundle: string 
     return { root, bundle: path.join(app, "app.js.txt") }
 }
 
-afterEach(() => {
+afterEach(async () => {
     // Retried, because Windows refuses to remove a folder a process that just
-    // exited (esbuild's service, say) still had open for a moment.
-    while (tmpDirs.length) fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+    // exited (esbuild's service, say) still had open for a moment. The async
+    // rm, because rmSync gives up at once when the folder itself is busy.
+    while (tmpDirs.length) await fs.promises.rm(tmpDirs.pop()!, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
 })
 
 const REACT_APP = `import { useState } from "react"\nexport function useCount() { return useState(0) }\n`
@@ -207,9 +208,11 @@ describe("onejs-unity build", () => {
             fs.writeFileSync(path.join(root, "index.tsx"), "export const word = \"second\"\n")
             expect(await until(() => read().includes("second"), 10000)).toBe(true)
         } finally {
-            const exited = new Promise((resolve) => child.once("exit", resolve))
+            // "close" and not "exit": esbuild's service shares the watcher's
+            // stderr, so its pipe closes only once both are gone.
+            const closed = new Promise((resolve) => child.once("close", resolve))
             child.kill()
-            await exited
+            await closed
         }
     }, 30000)
 })
