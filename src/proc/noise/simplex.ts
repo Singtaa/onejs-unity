@@ -28,12 +28,26 @@ const GRAD_2D = [
     [1, 1], [-1, 1], [1, -1], [-1, -1]
 ] as const
 
+// The same gradients as flat tables of doubles: GX2[g] * x is the same multiply
+// as GRAD_2D[g][0] * x, without loading the inner array first.
+const GX2 = new Float64Array(GRAD_2D.map((g) => g[0]))
+const GY2 = new Float64Array(GRAD_2D.map((g) => g[1]))
+
 // Gradient vectors for 3D
 const GRAD_3D = [
     [1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0],
     [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1],
     [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]
 ] as const
+
+const GX3 = new Float64Array(GRAD_3D.map((g) => g[0]))
+const GY3 = new Float64Array(GRAD_3D.map((g) => g[1]))
+const GZ3 = new Float64Array(GRAD_3D.map((g) => g[2]))
+
+// Corner offsets, as the same doubles the sums used to make on every sample
+const G2x2 = 2 * G2
+const G3x2 = 2 * G3
+const G3x3 = 3 * G3
 
 // =============================================================================
 // Utility Functions
@@ -79,6 +93,18 @@ function generatePermutation(seed: number): Uint8Array {
     return perm
 }
 
+/**
+ * Each entry of the permutation table taken modulo 12, made once per seed so
+ * no sample needs an integer remainder.
+ */
+function mod12(perm: Uint8Array): Uint8Array {
+    const out = new Uint8Array(perm.length)
+    for (let i = 0; i < perm.length; i++) {
+        out[i] = perm[i] % 12
+    }
+    return out
+}
+
 // =============================================================================
 // Simplex Noise Implementation
 // =============================================================================
@@ -87,6 +113,7 @@ function generatePermutation(seed: number): Uint8Array {
  * Create a 2D Simplex noise function.
  */
 function createSimplex2D(perm: Uint8Array, frequency: number): (x: number, y: number) => number {
+    const permMod12 = mod12(perm)
     return (x: number, y: number): number => {
         x *= frequency
         y *= frequency
@@ -118,8 +145,8 @@ function createSimplex2D(perm: Uint8Array, frequency: number): (x: number, y: nu
         // Offsets for corners
         const x1 = x0 - i1 + G2
         const y1 = y0 - j1 + G2
-        const x2 = x0 - 1 + 2 * G2
-        const y2 = y0 - 1 + 2 * G2
+        const x2 = x0 - 1 + G2x2
+        const y2 = y0 - 1 + G2x2
 
         // Hash coordinates
         const ii = i & 255
@@ -131,25 +158,25 @@ function createSimplex2D(perm: Uint8Array, frequency: number): (x: number, y: nu
         // Corner 0
         let t0 = 0.5 - x0 * x0 - y0 * y0
         if (t0 >= 0) {
-            const gi0 = perm[ii + perm[jj]] % 12
+            const gi0 = permMod12[ii + perm[jj]]
             t0 *= t0
-            n0 = t0 * t0 * (GRAD_2D[gi0][0] * x0 + GRAD_2D[gi0][1] * y0)
+            n0 = t0 * t0 * (GX2[gi0] * x0 + GY2[gi0] * y0)
         }
 
         // Corner 1
         let t1 = 0.5 - x1 * x1 - y1 * y1
         if (t1 >= 0) {
-            const gi1 = perm[ii + i1 + perm[jj + j1]] % 12
+            const gi1 = permMod12[ii + i1 + perm[jj + j1]]
             t1 *= t1
-            n1 = t1 * t1 * (GRAD_2D[gi1][0] * x1 + GRAD_2D[gi1][1] * y1)
+            n1 = t1 * t1 * (GX2[gi1] * x1 + GY2[gi1] * y1)
         }
 
         // Corner 2
         let t2 = 0.5 - x2 * x2 - y2 * y2
         if (t2 >= 0) {
-            const gi2 = perm[ii + 1 + perm[jj + 1]] % 12
+            const gi2 = permMod12[ii + 1 + perm[jj + 1]]
             t2 *= t2
-            n2 = t2 * t2 * (GRAD_2D[gi2][0] * x2 + GRAD_2D[gi2][1] * y2)
+            n2 = t2 * t2 * (GX2[gi2] * x2 + GY2[gi2] * y2)
         }
 
         // Scale to [-1, 1]
@@ -161,6 +188,7 @@ function createSimplex2D(perm: Uint8Array, frequency: number): (x: number, y: nu
  * Create a 3D Simplex noise function.
  */
 function createSimplex3D(perm: Uint8Array, frequency: number): (x: number, y: number, z: number) => number {
+    const permMod12 = mod12(perm)
     return (x: number, y: number, z: number): number => {
         x *= frequency
         y *= frequency
@@ -209,12 +237,12 @@ function createSimplex3D(perm: Uint8Array, frequency: number): (x: number, y: nu
         const x1 = x0 - i1 + G3
         const y1 = y0 - j1 + G3
         const z1 = z0 - k1 + G3
-        const x2 = x0 - i2 + 2 * G3
-        const y2 = y0 - j2 + 2 * G3
-        const z2 = z0 - k2 + 2 * G3
-        const x3 = x0 - 1 + 3 * G3
-        const y3 = y0 - 1 + 3 * G3
-        const z3 = z0 - 1 + 3 * G3
+        const x2 = x0 - i2 + G3x2
+        const y2 = y0 - j2 + G3x2
+        const z2 = z0 - k2 + G3x2
+        const x3 = x0 - 1 + G3x3
+        const y3 = y0 - 1 + G3x3
+        const z3 = z0 - 1 + G3x3
 
         // Hash coordinates
         const ii = i & 255
@@ -227,33 +255,33 @@ function createSimplex3D(perm: Uint8Array, frequency: number): (x: number, y: nu
         // Corner 0
         let t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0
         if (t0 >= 0) {
-            const gi0 = perm[ii + perm[jj + perm[kk]]] % 12
+            const gi0 = permMod12[ii + perm[jj + perm[kk]]]
             t0 *= t0
-            n0 = t0 * t0 * (GRAD_3D[gi0][0] * x0 + GRAD_3D[gi0][1] * y0 + GRAD_3D[gi0][2] * z0)
+            n0 = t0 * t0 * (GX3[gi0] * x0 + GY3[gi0] * y0 + GZ3[gi0] * z0)
         }
 
         // Corner 1
         let t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1
         if (t1 >= 0) {
-            const gi1 = perm[ii + i1 + perm[jj + j1 + perm[kk + k1]]] % 12
+            const gi1 = permMod12[ii + i1 + perm[jj + j1 + perm[kk + k1]]]
             t1 *= t1
-            n1 = t1 * t1 * (GRAD_3D[gi1][0] * x1 + GRAD_3D[gi1][1] * y1 + GRAD_3D[gi1][2] * z1)
+            n1 = t1 * t1 * (GX3[gi1] * x1 + GY3[gi1] * y1 + GZ3[gi1] * z1)
         }
 
         // Corner 2
         let t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2
         if (t2 >= 0) {
-            const gi2 = perm[ii + i2 + perm[jj + j2 + perm[kk + k2]]] % 12
+            const gi2 = permMod12[ii + i2 + perm[jj + j2 + perm[kk + k2]]]
             t2 *= t2
-            n2 = t2 * t2 * (GRAD_3D[gi2][0] * x2 + GRAD_3D[gi2][1] * y2 + GRAD_3D[gi2][2] * z2)
+            n2 = t2 * t2 * (GX3[gi2] * x2 + GY3[gi2] * y2 + GZ3[gi2] * z2)
         }
 
         // Corner 3
         let t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3
         if (t3 >= 0) {
-            const gi3 = perm[ii + 1 + perm[jj + 1 + perm[kk + 1]]] % 12
+            const gi3 = permMod12[ii + 1 + perm[jj + 1 + perm[kk + 1]]]
             t3 *= t3
-            n3 = t3 * t3 * (GRAD_3D[gi3][0] * x3 + GRAD_3D[gi3][1] * y3 + GRAD_3D[gi3][2] * z3)
+            n3 = t3 * t3 * (GX3[gi3] * x3 + GY3[gi3] * y3 + GZ3[gi3] * z3)
         }
 
         // Scale to [-1, 1]
@@ -265,25 +293,56 @@ function createSimplex3D(perm: Uint8Array, frequency: number): (x: number, y: nu
 // FBM/Turbulence Helpers
 // =============================================================================
 
-function createFBM2D(
-    baseFn: (x: number, y: number) => number,
-    config: FBMConfig
-): (x: number, y: number) => number {
+interface Layers {
+    count: number
+    amplitudes: Float64Array
+    frequencies: Float64Array
+    maxValue: number
+}
+
+/**
+ * Each layer's amplitude and frequency, and their total, made by the same loop
+ * the samplers used to run on every call, so the doubles are the same.
+ */
+function layersOf(config: FBMConfig): Layers {
     const octaves = config.octaves ?? 4
     const lacunarity = config.lacunarity ?? 2.0
     const persistence = config.persistence ?? 0.5
 
+    const amplitudes: number[] = []
+    const frequencies: number[] = []
+    let amplitude = 1
+    let frequency = 1
+    let maxValue = 0
+
+    for (let i = 0; i < octaves; i++) {
+        amplitudes.push(amplitude)
+        frequencies.push(frequency)
+        maxValue += amplitude
+        amplitude *= persistence
+        frequency *= lacunarity
+    }
+
+    return {
+        count: amplitudes.length,
+        amplitudes: new Float64Array(amplitudes),
+        frequencies: new Float64Array(frequencies),
+        maxValue
+    }
+}
+
+function createFBM2D(
+    baseFn: (x: number, y: number) => number,
+    config: FBMConfig
+): (x: number, y: number) => number {
+    const { count, amplitudes, frequencies, maxValue } = layersOf(config)
+
     return (x: number, y: number): number => {
         let value = 0
-        let amplitude = 1
-        let frequency = 1
-        let maxValue = 0
 
-        for (let i = 0; i < octaves; i++) {
-            value += baseFn(x * frequency, y * frequency) * amplitude
-            maxValue += amplitude
-            amplitude *= persistence
-            frequency *= lacunarity
+        for (let i = 0; i < count; i++) {
+            const frequency = frequencies[i]
+            value += baseFn(x * frequency, y * frequency) * amplitudes[i]
         }
 
         return value / maxValue
@@ -294,21 +353,14 @@ function createTurbulence2D(
     baseFn: (x: number, y: number) => number,
     config: FBMConfig
 ): (x: number, y: number) => number {
-    const octaves = config.octaves ?? 4
-    const lacunarity = config.lacunarity ?? 2.0
-    const persistence = config.persistence ?? 0.5
+    const { count, amplitudes, frequencies, maxValue } = layersOf(config)
 
     return (x: number, y: number): number => {
         let value = 0
-        let amplitude = 1
-        let frequency = 1
-        let maxValue = 0
 
-        for (let i = 0; i < octaves; i++) {
-            value += Math.abs(baseFn(x * frequency, y * frequency)) * amplitude
-            maxValue += amplitude
-            amplitude *= persistence
-            frequency *= lacunarity
+        for (let i = 0; i < count; i++) {
+            const frequency = frequencies[i]
+            value += Math.abs(baseFn(x * frequency, y * frequency)) * amplitudes[i]
         }
 
         return value / maxValue
@@ -319,21 +371,14 @@ function createFBM3D(
     baseFn: (x: number, y: number, z: number) => number,
     config: FBMConfig
 ): (x: number, y: number, z: number) => number {
-    const octaves = config.octaves ?? 4
-    const lacunarity = config.lacunarity ?? 2.0
-    const persistence = config.persistence ?? 0.5
+    const { count, amplitudes, frequencies, maxValue } = layersOf(config)
 
     return (x: number, y: number, z: number): number => {
         let value = 0
-        let amplitude = 1
-        let frequency = 1
-        let maxValue = 0
 
-        for (let i = 0; i < octaves; i++) {
-            value += baseFn(x * frequency, y * frequency, z * frequency) * amplitude
-            maxValue += amplitude
-            amplitude *= persistence
-            frequency *= lacunarity
+        for (let i = 0; i < count; i++) {
+            const frequency = frequencies[i]
+            value += baseFn(x * frequency, y * frequency, z * frequency) * amplitudes[i]
         }
 
         return value / maxValue
@@ -344,21 +389,14 @@ function createTurbulence3D(
     baseFn: (x: number, y: number, z: number) => number,
     config: FBMConfig
 ): (x: number, y: number, z: number) => number {
-    const octaves = config.octaves ?? 4
-    const lacunarity = config.lacunarity ?? 2.0
-    const persistence = config.persistence ?? 0.5
+    const { count, amplitudes, frequencies, maxValue } = layersOf(config)
 
     return (x: number, y: number, z: number): number => {
         let value = 0
-        let amplitude = 1
-        let frequency = 1
-        let maxValue = 0
 
-        for (let i = 0; i < octaves; i++) {
-            value += Math.abs(baseFn(x * frequency, y * frequency, z * frequency)) * amplitude
-            maxValue += amplitude
-            amplitude *= persistence
-            frequency *= lacunarity
+        for (let i = 0; i < count; i++) {
+            const frequency = frequencies[i]
+            value += Math.abs(baseFn(x * frequency, y * frequency, z * frequency)) * amplitudes[i]
         }
 
         return value / maxValue
