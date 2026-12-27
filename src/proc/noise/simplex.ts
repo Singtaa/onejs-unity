@@ -349,6 +349,68 @@ function createFBM2D(
     }
 }
 
+/**
+ * createFBM2D over createSimplex2D as one function: the same sums in the same
+ * order, so the same bits, with no call a layer and each corner's gradient
+ * read straight from its place in the permutation.
+ */
+function createSimplexFBM2D(perm: Uint8Array, base: number, config: FBMConfig): (x: number, y: number) => number {
+    const { count, amplitudes, frequencies, maxValue } = layersOf(config)
+    const p = new Int32Array(perm), gx = new Float64Array(perm.length), gy = new Float64Array(perm.length)
+    for (let i = 0; i < perm.length; i++) {
+        gx[i] = GX2[perm[i] % 12]
+        gy[i] = GY2[perm[i] % 12]
+    }
+
+    return (px: number, py: number): number => {
+        let value = 0
+        for (let o = 0; o < count; o++) {
+            const frequency = frequencies[o]
+            const x = px * frequency * base
+            const y = py * frequency * base
+
+            const s = (x + y) * F2
+            const i = Math.floor(x + s)
+            const j = Math.floor(y + s)
+            const t = (i + j) * G2
+            const x0 = x - (i - t)
+            const y0 = y - (j - t)
+
+            // The middle corner is one step along x in the lower triangle, along y in the upper
+            const i1 = x0 > y0 ? 1 : 0
+            const j1 = 1 - i1
+            const x1 = x0 - i1 + G2
+            const y1 = y0 - j1 + G2
+            const x2 = x0 - 1 + G2x2
+            const y2 = y0 - 1 + G2x2
+            const ii = i & 255
+            const jj = j & 255
+
+            let n0 = 0, n1 = 0, n2 = 0
+            let t0 = 0.5 - x0 * x0 - y0 * y0
+            if (t0 >= 0) {
+                const g = ii + p[jj]
+                t0 *= t0
+                n0 = t0 * t0 * (gx[g] * x0 + gy[g] * y0)
+            }
+            let t1 = 0.5 - x1 * x1 - y1 * y1
+            if (t1 >= 0) {
+                const g = ii + i1 + p[jj + j1]
+                t1 *= t1
+                n1 = t1 * t1 * (gx[g] * x1 + gy[g] * y1)
+            }
+            let t2 = 0.5 - x2 * x2 - y2 * y2
+            if (t2 >= 0) {
+                const g = ii + 1 + p[jj + 1]
+                t2 *= t2
+                n2 = t2 * t2 * (gx[g] * x2 + gy[g] * y2)
+            }
+            value += 70 * (n0 + n1 + n2) * amplitudes[o]
+        }
+        return value / maxValue
+    }
+}
+
 function createTurbulence2D(
     baseFn: (x: number, y: number) => number,
     config: FBMConfig
@@ -450,7 +512,7 @@ export function simplex2D(config: NoiseConfig = {}): NoiseSource2D {
     const frequency = config.frequency ?? 1.0
     const perm = generatePermutation(seed)
     const fn = createSimplex2D(perm, frequency)
-    return wrapSource2D(fn)
+    return { ...wrapSource2D(fn), fbm: (c) => wrapSource2D(createSimplexFBM2D(perm, frequency, c ?? {})) }
 }
 
 /**

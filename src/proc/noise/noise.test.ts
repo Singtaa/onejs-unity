@@ -483,6 +483,18 @@ function points2D(): number[] {
     return p
 }
 
+// Points of every size from a thousandth to half a million, on both sides of
+// zero, every seventh on the diagonal, where two corners tie.
+function pointsOfEverySize(): number[] {
+    const p: number[] = []
+    for (let i = 0; i < 4000; i++) {
+        const size = Math.pow(2, (i % 30) - 10)
+        const x = ((i * 0.61803398875) % 1 - 0.5) * size
+        p.push(x, i % 7 === 0 ? x : ((i * 0.41421356237) % 1 - 0.5) * size)
+    }
+    return p
+}
+
 function points3D(): number[] {
     const p: number[] = []
     for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) for (let z = -2; z <= 2; z++) p.push(x, y, z)
@@ -524,6 +536,21 @@ function simplexBitCases(): [string, Float64Array][] {
         for (const frequency of [1, 0.1, 0.0137, 2.5]) {
             cases.push([`2D seed ${seed} frequency ${frequency}`, sample2(simplex2D({ seed, frequency }).sample, p2)])
             cases.push([`3D seed ${seed} frequency ${frequency}`, sample3(simplex3D({ seed, frequency }).sample, p3)])
+        }
+    }
+    // Layers under other seeds and frequencies, all five settings in one hash, alone and layered again.
+    const sizes = pointsOfEverySize()
+    const settings = [{}, { octaves: 1 }, { octaves: 2 }, { octaves: 4, lacunarity: 2, persistence: 0.5 }, { octaves: 5, lacunarity: 2.17, persistence: 0.43 }]
+    for (const seed of [0, 7, 123456789]) {
+        for (const frequency of [1, 0.013, 3.7]) {
+            const source = simplex2D({ seed, frequency })
+            const once: number[] = [], twice: number[] = []
+            for (const config of settings) {
+                once.push(...sample2(source.fbm(config).sample, sizes))
+                twice.push(...sample2(source.fbm(config).fbm({ octaves: 2 }).sample, sizes))
+            }
+            cases.push([`2D fbm seed ${seed} frequency ${frequency}`, new Float64Array(once)])
+            cases.push([`2D fbm of fbm seed ${seed} frequency ${frequency}`, new Float64Array(twice)])
         }
     }
     const layered: { name: string; config: { octaves?: number; lacunarity?: number; persistence?: number } }[] = []
@@ -584,6 +611,24 @@ const SIMPLEX_BITS: Record<string, string> = {
     "3D seed -5 frequency 0.0137": "59c1936fc471519c",
     "2D seed -5 frequency 2.5": "d0761f04ddb296f3",
     "3D seed -5 frequency 2.5": "de7337245227e9d1",
+    "2D fbm seed 0 frequency 1": "612e1a0e6b77ce7e",
+    "2D fbm of fbm seed 0 frequency 1": "5365e20951e7bdd1",
+    "2D fbm seed 0 frequency 0.013": "b5585df596bec8e2",
+    "2D fbm of fbm seed 0 frequency 0.013": "facef4aed27bc71c",
+    "2D fbm seed 0 frequency 3.7": "427f15626b10cea4",
+    "2D fbm of fbm seed 0 frequency 3.7": "b314d2d6fcf7fc7b",
+    "2D fbm seed 7 frequency 1": "bafc1e95a8d57972",
+    "2D fbm of fbm seed 7 frequency 1": "adc13274742630ea",
+    "2D fbm seed 7 frequency 0.013": "fab6270ac0010876",
+    "2D fbm of fbm seed 7 frequency 0.013": "a59985de4d4ba8be",
+    "2D fbm seed 7 frequency 3.7": "e32ed1e89c50ab61",
+    "2D fbm of fbm seed 7 frequency 3.7": "18d207151c99ce95",
+    "2D fbm seed 123456789 frequency 1": "a64fbdf84d475622",
+    "2D fbm of fbm seed 123456789 frequency 1": "41b474ee77da4a8f",
+    "2D fbm seed 123456789 frequency 0.013": "51f49db6cb9d45af",
+    "2D fbm of fbm seed 123456789 frequency 0.013": "b778d68ef5713416",
+    "2D fbm seed 123456789 frequency 3.7": "f3ce1de2234ca298",
+    "2D fbm of fbm seed 123456789 frequency 3.7": "03647be93c1b5438",
     "2D fbm 1": "59f0a97915baf85e",
     "2D turbulence 1": "59f0a9794b44169f",
     "3D fbm 1": "74d143f8d095832e",
