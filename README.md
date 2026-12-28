@@ -123,7 +123,7 @@ export default oneJSConfig({ entry: "index.tsx" })
 }
 ```
 
-`oneJSConfig` returns esbuild options: the bundle JSRunner reads (`../app.js.txt`, an IIFE whose exports land on `__exports`), React and `oj` pinned to the app's own copies, `.uss` files as text, the source map named `app.js.map.txt`, and every plugin below. `onejs-unity build` runs the config's default export with the app's own esbuild, and `onejs-unity watch` rebuilds on every save. The watch prints esbuild's errors and warnings itself, through Node, and keeps running when whatever read its output has gone, as the Unity editor's end of the pipe goes in a domain reload; it prints what the config's `logLevel` would, at most warnings and errors. A file is written only when its bytes changed, so a rebuild that changes nothing gives Unity nothing to import again.
+`oneJSConfig` returns esbuild options: the bundle JSRunner reads (`../app.js.txt`, an IIFE whose exports land on `__exports`), React and `oj` pinned to the app's own copies, `.uss` files as text, the source map named `app.js.map.txt`, and the default plugins listed below. `onejs-unity build` runs the config's default export with the app's own esbuild, and `onejs-unity watch` rebuilds on every save. The watch prints esbuild's errors and warnings itself, through Node, and keeps running when whatever read its output has gone, as the Unity editor's end of the pipe goes in a domain reload; it prints what the config's `logLevel` would, at most warnings and errors. A file is written only when its bytes changed, so a rebuild that changes nothing gives Unity nothing to import again.
 
 `process.env.NODE_ENV` picks React's build. It is `"development"` unless the build runs with `NODE_ENV=production`, which is how OneJS 3.9.5 and newer builds a player, so players get React's production build and the editor keeps its warnings. That build is also minified; `minify: false` in the options keeps it readable.
 
@@ -151,7 +151,7 @@ A project from before OneJS 3.9.5 has a copy of these in `types/global.d.ts`: de
 
 ### esbuild Plugins
 
-The plugins `oneJSConfig` runs, one by one, for a config of your own:
+You can also use these plugins in your own config. The preset includes all of these except `copyAssetsPlugin`.
 
 ```javascript
 import { importTransformPlugin, ussModulesPlugin, tailwindPlugin, themesPlugin, slPlugin, copyAssetsPlugin } from "onejs-unity/esbuild"
@@ -173,7 +173,7 @@ const config = {
         // Shader programs: import plasma from "./plasma.sl"
         slPlugin({ generateTypes: true }),
 
-        // Copy assets to StreamingAssets
+        // Optional. Write an asset manifest for the Unity Editor.
         copyAssetsPlugin({ verbose: true }),
     ],
 }
@@ -226,7 +226,7 @@ import "onejs:themes"
 
 At build time the plugin scans the working directory's `@packs/` and `@cartridges/` folders for files matching `*Theme.ts` / `*Theme.tsx` (the naming convention every OneJS premade theme follows), emits a side-effect import for each, and logs what it registered. A JSRunner made before cartridges became packs keeps extracting to `@cartridges/`, so both are scanned, and a theme found in both registers once, from `@packs/`. In watch mode a newly extracted pack triggers a rebuild automatically. With nothing extracted yet it emits an empty module and a console warning, not an error. Explicit relative imports keep working when you want a strict subset.
 
-No package declares `onejs:themes` for TypeScript, and TypeScript 6 and newer check side-effect imports, so a project needs `declare module "onejs:themes"` in a `.d.ts`. A scaffold from after OneJS 3.9.2 has it in `types/global.d.ts`; an older one declares only `onejs:tailwind`, so add the line.
+`onejs-unity/globals` declares `onejs:themes` for TypeScript. The scaffold includes `"onejs-unity/globals"` in `compilerOptions.types` in `tsconfig.json`.
 
 **Options:**
 - `dirs`: pack folders relative to the working directory, the first winning a theme found in more than one (default: `["@packs", "@cartridges"]`)
@@ -245,7 +245,7 @@ import "onejs:tailwind"
 <View className="p-4 bg-gray-900 hover:bg-gray-800 sm:p-6" />
 ```
 
-The OneJS scaffold's `types/global.d.ts` declares `onejs:tailwind` for TypeScript. Outside it, declare it once in a `.d.ts`, `declare module "onejs:tailwind"`, or TypeScript 6 and newer report the side-effect import.
+`onejs-unity/globals` declares `onejs:tailwind` for TypeScript. If your project omits those globals, add `declare module "onejs:tailwind"` to a `.d.ts` file.
 
 **Options:**
 - `content`: Array of glob patterns to scan for class names (default: `["./index.tsx", "./**/*.{tsx,ts,jsx,js}"]`). In watch mode an edit to any scanned file rebuilds, including one the bundle does not import.

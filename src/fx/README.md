@@ -109,8 +109,11 @@ never runs.
 `SDF2D.cginc`. The table is restated in `sdf.ts` rather than imported:
 `onejs-unity` does not depend on `onejs-react`, and inverting that to share one
 table would make the whole Unity utility package depend on the React renderer.
-**A shape id therefore changes in four places**: `sdf.ts`, `texturefx.ts`, and
-the `sdfDistance` switch in each of the two shaders.
+Keep shape ids in sync across `sdf.ts`, `texturefx.ts` and the `sdfDistance`
+switches in both shaders. In `onejs-sl`, update `SL_SDF_SHAPES` in
+`src/shapes.ts` and `sl_sdfDistance` in `lib/common.hlsl`. In the container, run
+`npm run lib` from `JSModules/onejs-sl` to regenerate `SLCommon.cginc` and the
+shader libraries.
 
 ## Files
 

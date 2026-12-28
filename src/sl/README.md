@@ -25,7 +25,7 @@ not appear here until somebody decides it should.
 against it still builds. Neither re-exports anything only the VM had
 (`surface.test.ts`). The caps are `UNIFORM_SLOTS` and `TEXTURE_SLOTS`.
 
-`onejs-sl` is a peer dependency (`^0.9.0`, the language with a texture's own
+`onejs-sl` is a peer dependency (`^0.9.3`, the language with a texture's own
 sampler, `textureSize` and `tex2Dfetch`, 64 uniforms and 8 textures, and
 `classifyLine`, which `sl/compiler` re-exports), installed with this package by npm,
 and a `file:../onejs-sl` dev dependency here, so the container always builds
